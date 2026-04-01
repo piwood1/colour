@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Color Finder">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<title>Color Finder</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --st:env(safe-area-inset-top,47px);
+  --sb:env(safe-area-inset-bottom,34px);
+  --sl:env(safe-area-inset-left,0px);
+  --sr:env(safe-area-inset-right,0px);
+}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif;
+  background:#000;color:#fff;
+  height:100vh;height:100dvh;width:100vw;
+  overflow:hidden;-webkit-font-smoothing:antialiased;
+  -webkit-user-select:none;user-select:none;
+  touch-action:manipulation;overscroll-behavior:none;
+}
+
+/* Camera */
+.cam{position:fixed;inset:0}
+video{width:100%;height:100%;object-fit:cover;transform:translateZ(0)}
+canvas{display:none}
+
+/* ====== CROSSHAIR / FADENKREUZ ====== */
+.crosshair{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:120px;height:120px;pointer-events:none;z-index:10;
+}
+/* Horizontal line */
+.ch-h{
+  position:absolute;top:50%;left:0;right:0;height:1.5px;
+  background:rgba(255,255,255,0.7);transform:translateY(-50%);
+  box-shadow:0 0 2px rgba(0,0,0,0.8);
+}
+/* Vertical line */
+.ch-v{
+  position:absolute;left:50%;top:0;bottom:0;width:1.5px;
+  background:rgba(255,255,255,0.7);transform:translateX(-50%);
+  box-shadow:0 0 2px rgba(0,0,0,0.8);
+}
+/* Center circle */
+.ch-center{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:18px;height:18px;border-radius:50%;
+  border:2px solid rgba(255,255,255,0.9);
+  box-shadow:0 0 0 1.5px rgba(0,0,0,0.5),inset 0 0 0 1.5px rgba(0,0,0,0.3);
+}
+/* Corner ticks */
+.ch-tl,.ch-tr,.ch-bl,.ch-br{
+  position:absolute;width:20px;height:20px;
+  border-color:rgba(255,255,255,0.8);border-style:solid;
+}
+.ch-tl{top:0;left:0;border-width:2.5px 0 0 2.5px}
+.ch-tr{top:0;right:0;border-width:2.5px 2.5px 0 0}
+.ch-bl{bottom:0;left:0;border-width:0 0 2.5px 2.5px}
+.ch-br{bottom:0;right:0;border-width:0 2.5px 2.5px 0}
+
+/* Live color ring around center */
+.ch-ring{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:40px;height:40px;border-radius:50%;
+  border:4px solid #888;
+  transition:border-color 0.15s;
+  box-shadow:0 0 6px rgba(0,0,0,0.5);
+}
+
+/* ====== ZOOM PREVIEW ====== */
+.zoom-preview{
+  position:fixed;
+  top:calc(var(--st) + 16px);
+  left:50%;transform:translateX(-50%);
+  width:80px;height:80px;
+  border-radius:50%;overflow:hidden;
+  border:3px solid rgba(255,255,255,0.5);
+  box-shadow:0 4px 20px rgba(0,0,0,0.6);
+  z-index:20;
+  image-rendering:pixelated;
+}
+.zoom-preview canvas{
+  display:block;width:80px;height:80px;
+  image-rendering:pixelated;
+  -ms-interpolation-mode:nearest-neighbor;
+}
+
+/* ====== COLOR PANEL ====== */
+.panel{
+  position:fixed;bottom:0;left:0;right:0;z-index:20;
+  padding:50px 20px calc(var(--sb) + 14px);
+  padding-left:calc(var(--sl) + 20px);
+  padding-right:calc(var(--sr) + 20px);
+  background:linear-gradient(transparent,rgba(0,0,0,0.92) 40%);
+}
+.color-card{
+  display:flex;align-items:center;gap:14px;padding:16px;
+  background:rgba(255,255,255,0.1);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-radius:22px;border:1px solid rgba(255,255,255,0.12);
+}
+.swatch{
+  width:68px;height:68px;border-radius:16px;flex-shrink:0;
+  border:3px solid rgba(255,255,255,0.3);
+  transition:background-color 0.2s;
+  box-shadow:0 4px 16px rgba(0,0,0,0.4);
+}
+.info{flex:1;min-width:0}
+.cname{font-size:20px;font-weight:700;letter-spacing:-0.3px;margin-bottom:5px;text-shadow:0 1px 4px rgba(0,0,0,0.6)}
+.codes{display:flex;flex-direction:column;gap:2px}
+.code{font-size:13px;font-family:'SF Mono','Menlo',monospace;color:rgba(255,255,255,0.75);text-shadow:0 1px 3px rgba(0,0,0,0.5)}
+.copy{
+  flex-shrink:0;min-width:44px;min-height:44px;padding:12px 16px;
+  border-radius:14px;border:none;background:rgba(255,255,255,0.2);
+  color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;
+  transition:background .15s,transform .1s;
+}
+.copy:active{background:rgba(255,255,255,0.35);transform:scale(.95)}
+
+/* History */
+.hist{display:flex;gap:8px;margin-top:12px;align-items:center}
+.hist-label{font-size:12px;color:rgba(255,255,255,0.4);flex-shrink:0;margin-right:4px}
+.hist-dots{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.hist-dots::-webkit-scrollbar{display:none}
+.hdot{
+  width:32px;height:32px;border-radius:9px;flex-shrink:0;
+  border:2px solid rgba(255,255,255,0.2);cursor:pointer;
+  transition:transform .1s;
+}
+.hdot:active{transform:scale(.85)}
+
+/* Freeze button */
+.freeze{
+  position:fixed;z-index:20;
+  bottom:calc(var(--sb) + 220px);
+  left:50%;transform:translateX(-50%);
+  min-width:44px;min-height:50px;padding:14px 28px;
+  border-radius:25px;border:none;
+  background:rgba(0,0,0,0.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;
+  border:1.5px solid rgba(255,255,255,0.2);
+  transition:background .15s,transform .1s;
+}
+.freeze:active{transform:translateX(-50%) scale(.95)}
+.freeze.on{background:rgba(239,71,111,0.6);border-color:rgba(239,71,111,0.4)}
+
+/* ====== STARTUP ====== */
+.startup{
+  position:fixed;inset:0;background:#0a0a0a;z-index:100;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  transition:opacity .5s;
+  padding:var(--st) var(--sr) var(--sb) var(--sl);
+}
+.startup.hidden{opacity:0;pointer-events:none}
+.startup-icon{font-size:72px}
+.startup h2{font-size:26px;font-weight:700;letter-spacing:-.5px}
+.startup p{font-size:15px;color:rgba(255,255,255,.5);text-align:center;padding:0 44px;line-height:1.5}
+.startup-btn{
+  margin-top:20px;padding:16px 48px;border-radius:16px;border:none;
+  background:linear-gradient(135deg,#4361ee,#3a0ca3);
+  color:#fff;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;min-height:50px;
+  transition:transform .1s;
+}
+.startup-btn:active{transform:scale(.97)}
+.startup-hint{font-size:13px;color:rgba(255,255,255,.35);text-align:center;padding:0 44px;margin-top:8px;line-height:1.4}
+
+/* Permission error */
+.perr{
+  position:fixed;inset:0;background:#0a0a0a;z-index:100;
+  display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  padding:var(--st) 32px var(--sb);
+}
+.perr.show{display:flex}
+.perr-icon{font-size:64px}
+.perr h2{font-size:22px;font-weight:700;text-align:center}
+.perr p{font-size:14px;color:rgba(255,255,255,.6);text-align:center;line-height:1.6}
+.steps{background:rgba(255,255,255,.08);border-radius:16px;padding:20px;width:100%;max-width:340px}
+.step{display:flex;align-items:flex-start;gap:12px;padding:8px 0;font-size:14px;line-height:1.4}
+.step-n{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:#4361ee;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.retry{
+  margin-top:20px;padding:16px 48px;border-radius:16px;border:none;
+  background:linear-gradient(135deg,#4361ee,#3a0ca3);
+  color:#fff;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;min-height:50px;
+}
+
+/* Toast */
+.toast{
+  position:fixed;top:calc(var(--st) + 110px);left:50%;
+  transform:translateX(-50%) translateY(-20px);
+  padding:12px 24px;border-radius:14px;
+  background:rgba(0,0,0,.6);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  color:#fff;font-size:14px;font-weight:600;z-index:50;
+  opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;
+  border:1px solid rgba(255,255,255,.1);
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- Startup -->
+<div class="startup" id="startup">
+  <div class="startup-icon">🎨</div>
+  <h2>Color Finder</h2>
+  <p>Richte das Fadenkreuz auf eine Farbe – der exakte Farbcode wird sofort angezeigt.</p>
+  <button class="startup-btn" onclick="initCamera()">Kamera starten</button>
+  <p class="startup-hint">Wenn Safari nach der Kamera fragt, tippe auf <strong>„Erlauben"</strong>.</p>
+</div>
+
+<!-- Permission Error -->
+<div class="perr" id="permError">
+  <div class="perr-icon">📷</div>
+  <h2>Kamerazugriff benötigt</h2>
+  <p>Die App braucht Zugriff auf deine Kamera, um Farben zu erkennen.</p>
+  <div class="steps">
+    <div class="step"><div class="step-n">1</div><span>Öffne <strong>Einstellungen</strong> auf deinem iPhone</span></div>
+    <div class="step"><div class="step-n">2</div><span>Scrolle zu <strong>Safari</strong></span></div>
+    <div class="step"><div class="step-n">3</div><span>Tippe auf <strong>Kamera</strong> → <strong>„Erlauben"</strong></span></div>
+    <div class="step"><div class="step-n">4</div><span>Komme zurück und tippe auf <strong>„Nochmal versuchen"</strong></span></div>
+  </div>
+  <button class="retry" onclick="retryCamera()">Nochmal versuchen</button>
+</div>
+
+<!-- Camera -->
+<div class="cam"><video id="video" autoplay playsinline muted></video></div>
+<canvas id="canvas"></canvas>
+
+<!-- Crosshair / Fadenkreuz -->
+<div class="crosshair" id="crosshair">
+  <div class="ch-h"></div>
+  <div class="ch-v"></div>
+  <div class="ch-ring" id="chRing"></div>
+  <div class="ch-center"></div>
+  <div class="ch-tl"></div>
+  <div class="ch-tr"></div>
+  <div class="ch-bl"></div>
+  <div class="ch-br"></div>
+</div>
+
+<!-- Zoom preview -->
+<div class="zoom-preview" id="zoomWrap">
+  <canvas id="zoomCanvas" width="80" height="80"></canvas>
+</div>
+
+<!-- Freeze -->
+<button class="freeze" id="freezeBtn" onclick="toggleFreeze()" style="display:none">Einfrieren</button>
+
+<!-- Color Panel -->
+<div class="panel" id="panel" style="display:none">
+  <div class="color-card">
+    <div class="swatch" id="swatch"></div>
+    <div class="info">
+      <div class="cname" id="colorName">–</div>
+      <div class="codes">
+        <span class="code" id="hexCode">HEX: –</span>
+        <span class="code" id="rgbCode">RGB: –</span>
+        <span class="code" id="hslCode">HSL: –</span>
+        <span class="code" id="cmykCode">CMYK: –</span>
+      </div>
+    </div>
+    <button class="copy" onclick="copyHex()">Kopieren</button>
+  </div>
+  <div class="hist">
+    <span class="hist-label">Verlauf:</span>
+    <div class="hist-dots" id="histDots"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const zoomCanvas = document.getElementById('zoomCanvas');
+const zoomCtx = zoomCanvas.getContext('2d');
+
+let frozen = false, colorHistory = [], currentHex = '#000000', cameraReady = false;
+
+// Prevent zoom
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('gesturechange', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+// ====== EXTENDED COLOR NAME DATABASE ======
+const namedColors = [
+  // Neutrals
+  { n:'Schwarz',       hR:[0,360], sR:[0,100], lR:[0,5] },
+  { n:'Fast Schwarz',  hR:[0,360], sR:[0,100], lR:[5,10] },
+  { n:'Anthrazit',     hR:[0,360], sR:[0,12],  lR:[10,20] },
+  { n:'Dunkelgrau',    hR:[0,360], sR:[0,12],  lR:[20,35] },
+  { n:'Grau',          hR:[0,360], sR:[0,12],  lR:[35,55] },
+  { n:'Mittelgrau',    hR:[0,360], sR:[0,12],  lR:[55,70] },
+  { n:'Hellgrau',      hR:[0,360], sR:[0,12],  lR:[70,85] },
+  { n:'Silber',        hR:[0,360], sR:[0,20],  lR:[72,82] },
+  { n:'Fast Weiß',     hR:[0,360], sR:[0,25],  lR:[85,95] },
+  { n:'Weiß',          hR:[0,360], sR:[0,25],  lR:[95,100] },
+
+  // Reds
+  { n:'Dunkelrot',     hR:[345,15], sR:[40,100], lR:[10,25] },
+  { n:'Weinrot',       hR:[340,355],sR:[30,80],  lR:[15,30] },
+  { n:'Rot',           hR:[350,10], sR:[60,100], lR:[35,55] },
+  { n:'Signalrot',     hR:[0,8],    sR:[80,100], lR:[45,55] },
+  { n:'Hellrot',       hR:[350,10], sR:[50,100], lR:[55,75] },
+  { n:'Rosa',          hR:[340,360],sR:[30,100], lR:[75,92] },
+  { n:'Zartrosa',      hR:[340,360],sR:[20,60],  lR:[85,95] },
+
+  // Oranges
+  { n:'Braun',         hR:[10,35],  sR:[30,100], lR:[10,25] },
+  { n:'Schokobraun',   hR:[10,25],  sR:[40,90],  lR:[12,22] },
+  { n:'Rotbraun',      hR:[5,20],   sR:[40,100], lR:[20,35] },
+  { n:'Kupfer',        hR:[15,25],  sR:[50,90],  lR:[30,45] },
+  { n:'Dunkelorange',  hR:[15,30],  sR:[70,100], lR:[30,45] },
+  { n:'Orange',        hR:[20,38],  sR:[80,100], lR:[45,60] },
+  { n:'Hellorange',    hR:[25,40],  sR:[70,100], lR:[60,80] },
+  { n:'Pfirsich',      hR:[20,35],  sR:[50,100], lR:[75,90] },
+  { n:'Beige',         hR:[25,45],  sR:[15,55],  lR:[70,90] },
+  { n:'Creme',         hR:[35,55],  sR:[30,70],  lR:[85,95] },
+
+  // Yellows
+  { n:'Ocker',         hR:[38,50],  sR:[40,90],  lR:[25,45] },
+  { n:'Gold',          hR:[40,52],  sR:[60,100], lR:[40,55] },
+  { n:'Gelb',          hR:[48,62],  sR:[70,100], lR:[45,65] },
+  { n:'Zitronengelb',  hR:[52,62],  sR:[80,100], lR:[50,65] },
+  { n:'Hellgelb',      hR:[48,62],  sR:[60,100], lR:[65,90] },
+  { n:'Senfgelb',      hR:[42,52],  sR:[50,90],  lR:[35,50] },
+
+  // Greens
+  { n:'Dunkelgrün',    hR:[90,155], sR:[20,100], lR:[5,20] },
+  { n:'Tannengrün',    hR:[140,165],sR:[25,80],  lR:[10,25] },
+  { n:'Olivgrün',      hR:[65,95],  sR:[20,70],  lR:[20,45] },
+  { n:'Grün',          hR:[100,150],sR:[30,100], lR:[25,50] },
+  { n:'Grasgrün',      hR:[90,130], sR:[50,100], lR:[30,50] },
+  { n:'Limettengrün',  hR:[75,100], sR:[50,100], lR:[40,65] },
+  { n:'Hellgrün',      hR:[90,150], sR:[30,100], lR:[50,75] },
+  { n:'Mintgrün',      hR:[140,170],sR:[30,80],  lR:[60,85] },
+  { n:'Pastellgrün',   hR:[100,160],sR:[25,70],  lR:[75,92] },
+
+  // Cyans / Teals
+  { n:'Petrol',        hR:[170,195],sR:[30,80],  lR:[15,35] },
+  { n:'Türkis',        hR:[170,190],sR:[40,100], lR:[35,60] },
+  { n:'Cyan',          hR:[175,195],sR:[60,100], lR:[40,60] },
+  { n:'Hellcyan',      hR:[175,195],sR:[50,100], lR:[60,85] },
+
+  // Blues
+  { n:'Marineblau',    hR:[215,240],sR:[40,100], lR:[8,22] },
+  { n:'Dunkelblau',    hR:[210,245],sR:[30,100], lR:[15,30] },
+  { n:'Royalblau',     hR:[220,240],sR:[60,100], lR:[30,50] },
+  { n:'Blau',          hR:[210,245],sR:[50,100], lR:[40,60] },
+  { n:'Kornblumenblau',hR:[215,230],sR:[60,100], lR:[50,65] },
+  { n:'Himmelblau',    hR:[195,215],sR:[50,100], lR:[55,75] },
+  { n:'Hellblau',      hR:[195,225],sR:[40,100], lR:[70,90] },
+  { n:'Eisblau',       hR:[195,215],sR:[30,70],  lR:[85,95] },
+  { n:'Stahlblau',     hR:[205,225],sR:[15,40],  lR:[35,55] },
+
+  // Purples / Violets
+  { n:'Dunkellila',    hR:[260,290],sR:[30,100], lR:[10,25] },
+  { n:'Violett',       hR:[260,290],sR:[30,100], lR:[25,50] },
+  { n:'Lila',          hR:[270,300],sR:[30,100], lR:[35,60] },
+  { n:'Helllila',      hR:[260,295],sR:[30,100], lR:[60,80] },
+  { n:'Lavendel',      hR:[260,280],sR:[30,80],  lR:[70,88] },
+  { n:'Flieder',       hR:[280,305],sR:[25,60],  lR:[65,85] },
+  { n:'Indigo',        hR:[250,270],sR:[40,100], lR:[20,40] },
+
+  // Pinks / Magentas
+  { n:'Magenta',       hR:[290,330],sR:[50,100], lR:[30,55] },
+  { n:'Pink',          hR:[320,345],sR:[50,100], lR:[40,65] },
+  { n:'Fuchsia',       hR:[295,325],sR:[60,100], lR:[35,55] },
+  { n:'Hellpink',      hR:[320,350],sR:[40,100], lR:[65,85] },
+  { n:'Altrosa',       hR:[330,350],sR:[15,45],  lR:[55,75] },
+  { n:'Koralle',       hR:[5,20],   sR:[60,100], lR:[55,70] },
+  { n:'Lachs',         hR:[10,25],  sR:[60,100], lR:[60,75] },
+];
+
+function getColorName(r, g, b) {
+  const [h, s, l] = rgbToHsl(r, g, b);
+  for (const c of namedColors) {
+    const hLo = ((c.hR[0] % 360) + 360) % 360;
+    const hHi = ((c.hR[1] % 360) + 360) % 360;
+    let hMatch;
+    if (hLo <= hHi) {
+      hMatch = h >= hLo && h <= hHi;
+    } else {
+      hMatch = h >= hLo || h <= hHi;
+    }
+    if (hMatch && s >= c.sR[0] && s <= c.sR[1] && l >= c.lR[0] && l <= c.lR[1]) {
+      return c.n;
+    }
+  }
+  // Fallback
+  if (l < 10) return 'Sehr dunkel';
+  if (l > 90) return 'Sehr hell';
+  if (s < 10) return 'Neutralgrau';
+  return 'Farbton ' + h + '\u00B0';
+}
+
+// ====== COLOR CONVERSION ======
+function rgbToHex(r, g, b) {
+  return '#' + [r,g,b].map(x => x.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  let h, s, l = (max+min)/2;
+  if (max === min) { h = s = 0; }
+  else {
+    const d = max - min;
+    s = l > 0.5 ? d/(2-max-min) : d/(max+min);
+    switch(max) {
+      case r: h = ((g-b)/d + (g<b?6:0))/6; break;
+      case g: h = ((b-r)/d + 2)/6; break;
+      case b: h = ((r-g)/d + 4)/6; break;
+    }
+  }
+  return [Math.round(h*360), Math.round(s*100), Math.round(l*100)];
+}
+
+function rgbToCmyk(r, g, b) {
+  if (r===0 && g===0 && b===0) return [0,0,0,100];
+  const c = 1 - r/255, m = 1 - g/255, y = 1 - b/255;
+  const k = Math.min(c,m,y);
+  return [
+    Math.round((c-k)/(1-k)*100),
+    Math.round((m-k)/(1-k)*100),
+    Math.round((y-k)/(1-k)*100),
+    Math.round(k*100)
+  ];
+}
+
+// ====== CAMERA ======
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920, min: 1280 },
+        height: { ideal: 1080, min: 720 },
+        frameRate: { ideal: 30 }
+      }
+    });
+    video.srcObject = stream;
+    video.setAttribute('playsinline','');
+    video.setAttribute('autoplay','');
+    video.setAttribute('muted','');
+    await video.play().catch(() =>
+      new Promise(res => {
+        video.addEventListener('canplay', () => video.play().then(res).catch(res), {once:true});
+      })
+    );
+    await new Promise(res => {
+      if (video.videoWidth > 0) res();
+      else { video.addEventListener('loadeddata', res, {once:true}); setTimeout(res, 2000); }
+    });
+    cameraReady = true;
+    const s = document.getElementById('startup');
+    s.classList.add('hidden');
+    document.getElementById('permError').classList.remove('show');
+    setTimeout(() => s.style.display = 'none', 500);
+    document.getElementById('panel').style.display = '';
+    document.getElementById('freezeBtn').style.display = '';
+    startAnalysis();
+  } catch (err) {
+    document.getElementById('startup').style.display = 'none';
+    const pe = document.getElementById('permError');
+    if (err.name === 'NotFoundError') {
+      pe.querySelector('h2').textContent = 'Keine Kamera gefunden';
+      pe.querySelector('.steps').style.display = 'none';
+    } else if (err.name === 'NotReadableError') {
+      pe.querySelector('h2').textContent = 'Kamera wird verwendet';
+      pe.querySelector('.steps').style.display = 'none';
+    }
+    pe.classList.add('show');
+  }
+}
+
+function retryCamera() {
+  document.getElementById('permError').classList.remove('show');
+  const s = document.getElementById('startup');
+  s.style.display = ''; s.classList.remove('hidden');
+  setTimeout(initCamera, 300);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cameraReady) video.play().catch(()=>{});
+});
+
+// ====== CROSSHAIR ANALYSIS – only the exact center ======
+let lastT = 0;
+const INTERVAL = 60; // ~16fps
+
+function startAnalysis() {
+  function loop(ts) {
+    if (!frozen && ts - lastT >= INTERVAL && video.videoWidth > 0) {
+      lastT = ts;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+
+      // Sample a small area exactly at center (5x5 pixels) for precise but stable reading
+      const cx = Math.floor(canvas.width / 2);
+      const cy = Math.floor(canvas.height / 2);
+      const radius = 3; // 7x7 pixel area
+      const d = ctx.getImageData(cx-radius, cy-radius, radius*2+1, radius*2+1).data;
+      let tr=0, tg=0, tb=0;
+      const total = (radius*2+1)*(radius*2+1);
+      for (let i=0; i<d.length; i+=4) { tr+=d[i]; tg+=d[i+1]; tb+=d[i+2]; }
+      const r = Math.round(tr/total), g = Math.round(tg/total), b = Math.round(tb/total);
+
+      updateDisplay(r, g, b);
+      updateZoom(cx, cy);
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+function updateZoom(cx, cy) {
+  // Draw zoomed-in view of center area
+  const srcSize = 16; // pixels to show from source
+  const src = ctx.getImageData(cx-srcSize, cy-srcSize, srcSize*2, srcSize*2);
+  // Scale up to zoom canvas
+  zoomCtx.imageSmoothingEnabled = false;
+  // Put small image then scale
+  const tmp = document.createElement('canvas');
+  tmp.width = srcSize*2; tmp.height = srcSize*2;
+  tmp.getContext('2d').putImageData(src, 0, 0);
+  zoomCtx.clearRect(0,0,80,80);
+  zoomCtx.drawImage(tmp, 0, 0, srcSize*2, srcSize*2, 0, 0, 80, 80);
+  // Draw center crosshair dot on zoom
+  zoomCtx.fillStyle = 'rgba(255,255,255,0.8)';
+  zoomCtx.fillRect(38, 38, 4, 4);
+  zoomCtx.strokeStyle = 'rgba(0,0,0,0.5)';
+  zoomCtx.lineWidth = 0.5;
+  zoomCtx.strokeRect(38, 38, 4, 4);
+}
+
+function updateDisplay(r, g, b) {
+  const hex = rgbToHex(r, g, b);
+  const [h, s, l] = rgbToHsl(r, g, b);
+  const [c, m, y, k] = rgbToCmyk(r, g, b);
+  const name = getColorName(r, g, b);
+
+  currentHex = hex;
+  document.getElementById('swatch').style.backgroundColor = hex;
+  document.getElementById('chRing').style.borderColor = hex;
+  document.getElementById('colorName').textContent = name;
+  document.getElementById('hexCode').textContent = 'HEX: ' + hex;
+  document.getElementById('rgbCode').textContent = 'RGB: ' + r + ', ' + g + ', ' + b;
+  document.getElementById('hslCode').textContent = 'HSL: ' + h + '\u00B0, ' + s + '%, ' + l + '%';
+  document.getElementById('cmykCode').textContent = 'CMYK: ' + c + ', ' + m + ', ' + y + ', ' + k;
+
+  // Crosshair contrast
+  const cl = l > 50 ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.85)';
+  document.querySelectorAll('.ch-h,.ch-v').forEach(e => e.style.background = cl);
+  document.querySelector('.ch-center').style.borderColor = cl;
+  document.querySelectorAll('.ch-tl,.ch-tr,.ch-bl,.ch-br').forEach(e => e.style.borderColor = cl);
+}
+
+// ====== FREEZE ======
+function toggleFreeze() {
+  frozen = !frozen;
+  const btn = document.getElementById('freezeBtn');
+  btn.textContent = frozen ? 'Weiter' : 'Einfrieren';
+  btn.classList.toggle('on', frozen);
+  if (frozen) addToHistory(currentHex);
+}
+
+// ====== HISTORY ======
+function addToHistory(hex) {
+  if (colorHistory[0] === hex) return;
+  colorHistory.unshift(hex);
+  if (colorHistory.length > 20) colorHistory.pop();
+  document.getElementById('histDots').innerHTML = colorHistory.map(h =>
+    '<div class="hdot" style="background:'+h+'" onclick="copyColor(\''+h+'\')" title="'+h+'"></div>'
+  ).join('');
+}
+
+// ====== COPY ======
+function copyHex() { copyColor(currentHex); }
+function copyColor(hex) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(hex).then(() => showToast(hex+' kopiert!')).catch(() => fbCopy(hex));
+  } else fbCopy(hex);
+}
+function fbCopy(t) {
+  const ta = document.createElement('textarea');
+  ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;left:-9999px';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try { document.execCommand('copy'); showToast(t+' kopiert!'); } catch { showToast(t); }
+  document.body.removeChild(ta);
+}
+function showToast(m) {
+  const t = document.getElementById('toast');
+  t.textContent = m; t.classList.add('show');
+  clearTimeout(t._to); t._to = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>
